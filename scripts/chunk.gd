@@ -15,6 +15,9 @@ var world = null
 ## Dados de tipos de bloco: type_id -> BlockData.
 var block_data = {}
 
+## Cores de bloco sobrescritas pelo bioma atual: type_id -> Color.
+var biome_block_colors = {}
+
 ## Nós da cena.
 var mesh_instance = null
 var body = null
@@ -76,7 +79,8 @@ func _build_mesh() -> void:
 				if type_id == "" or not _is_solid(type_id):
 					continue
 				var data = block_data.get(type_id)
-				var color = data.albedo_color if data != null else Color(0.5, 0.5, 0.5)
+				var biome_color = biome_block_colors.get(type_id, null)
+				var color = biome_color if biome_color != null else (data.albedo_color if data != null else Color(0.5, 0.5, 0.5))
 				var block_origin = _local_position(x, y, z)
 				var has_exposed_face := false
 				for face in faces:

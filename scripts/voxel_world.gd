@@ -3,6 +3,8 @@ class_name VoxelWorld
 
 const ChunkScript = preload("res://scripts/chunk.gd")
 const BlockDataScript = preload("res://scripts/block_data.gd")
+const ToolDataScript = preload("res://scripts/tool_data.gd")
+const InventoryScript = preload("res://scripts/inventory.gd")
 
 const BLOCK_SIZE := 1.0
 const REACH := 6.0
@@ -18,23 +20,45 @@ const UNLOAD_RADIUS := 6
 ## Dados de tipos de bloco: type_id -> BlockData.
 var block_data = {}
 
+## Dados de ferramentas: type_id -> ToolData.
+var tool_data = {}
+
 ## Chunks carregados: coordenada de chunk -> Chunk.
 var chunks = {}
 
 ## Instância do player (para centralizar carregamento de chunks).
 var player = null
 
+## Inventário do jogador (recebe os drops dos blocos quebrados).
+var inventory = null
+
+## Minerações em andamento: chave "x_y_z" -> { start_time, duration, tool_id, cell }.
+var mining_in_progress = {}
+
 func _ready() -> void:
 	_create_block_data()
+	_create_tool_data()
 	_generate_starter_world()
 	print("MOACRAFT: mundo por chunks iniciado.")
 
 ## Cria os dados padrão de blocos (identidade própria do MOACRAFT).
 func _create_block_data() -> void:
-	var grass = BlockDataScript.new("grass", "Grama", Color(0.28, 0.62, 0.22), true, true)
-	var dirt = BlockDataScript.new("dirt", "Terra", Color(0.38, 0.25, 0.14), true, true)
-	var stone = BlockDataScript.new("stone", "Pedra", Color(0.42, 0.44, 0.47), true, true)
-	var air = BlockDataScript.new("air", "Ar", Color(0, 0, 0), false, false)
+	var grass = BlockDataScript.new(
+		"grass", "Grama", Color(0.28, 0.62, 0.22), true, true,
+		1.0, "", {}, 3.0
+	)
+	var dirt = BlockDataScript.new(
+		"dirt", "Terra", Color(0.38, 0.25, 0.14), true, true,
+		1.0, "dirt", {"pickaxe": 1.0, "axe": 1.5, "hoe": 0.8}, 2.0
+	)
+	var stone = BlockDataScript.new(
+		"stone", "Pedra", Color(0.42, 0.44, 0.47), true, true,
+		2.0, "stone", {"pickaxe": 0.8, "axe": 3.0, "hoe": 4.0}, 6.0
+	)
+	var air = BlockDataScript.new(
+		"air", "Ar", Color(0, 0, 0), false, false,
+		0.0, "", {}, 0.0
+	)
 	block_data = {
 		"grass": grass,
 		"dirt": dirt,
@@ -44,6 +68,19 @@ func _create_block_data() -> void:
 	# Repassa os dados para chunks já existentes (se houver).
 	for chunk in chunks.values():
 		chunk.block_data = block_data
+
+## Cria os dados padrão de ferramentas (identidade própria do MOACRAFT).
+func _create_tool_data() -> void:
+	var pickaxe = ToolDataScript.new("pickaxe", "Picareta", "pickaxe", 2.0, Color(0.55, 0.35, 0.20))
+	var axe = ToolDataScript.new("axe", "Machado", "axe", 1.0, Color(0.50, 0.30, 0.15))
+	var hoe = ToolDataScript.new("hoe", "Enxada", "hoe", 1.0, Color(0.60, 0.40, 0.25))
+	var none_tool = ToolDataScript.new("none", "Mãos", "none", 0.0, Color(0.70, 0.70, 0.70))
+	tool_data = {
+		"pickaxe": pickaxe,
+		"axe": axe,
+		"hoe": hoe,
+		"none": none_tool,
+	}
 
 ## Gera o mundo inicial: procedural ao redor do spawn + teste fixo central.
 func _generate_starter_world() -> void:
@@ -228,8 +265,13 @@ func _raycast(from, direction, exclude_rid):
 	query.exclude = [exclude_rid]
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
-## Quebra o bloco atingido pelo raycast.
-func break_block(from, direction, exclude_rid) -> void:
+## Chave de célula para dicionário de mineração em andamento.
+func _cell_key(cell: Vector3i) -> String:
+	return str(cell.x) + "_" + str(cell.y) + "_" + str(cell.z)
+
+## Quebra o bloco atingido pelo raycast (mineração temporizada por ferramenta).
+## Se já houver mineração em andamento nesta célula, retoma (não reinicia).
+func break_block(from, direction, exclude_rid, tool_id := "none") -> void:
 	var hit = _raycast(from, direction, exclude_rid)
 	if hit.is_empty():
 		return
@@ -238,7 +280,54 @@ func break_block(from, direction, exclude_rid) -> void:
 	# Desloca ligeiramente para dentro do bloco atingido (oposto à normal) antes de floor.
 	var inside = hit_pos - hit_normal * 0.001
 	var cell = Vector3i(int(floor(inside.x / BLOCK_SIZE)), int(floor(inside.y / BLOCK_SIZE)), int(floor(inside.z / BLOCK_SIZE)))
+	var cell_key = _cell_key(cell)
+	var current_type = get_block(cell)
+	if current_type == "":
+		return  # ar, nada a quebrar
+
+	var block = block_data.get(current_type)
+	if block == null:
+		return
+
+	# Tempo de mineração com a ferramenta atual.
+	var duration = block.mining_time_for_tool(tool_id)
+
+	var existing = mining_in_progress.get(cell_key, null)
+	if existing != null and existing.cell == cell:
+		# Retoma mineração já em andamento (mesmo bloco).
+		return
+
+	mining_in_progress[cell_key] = {
+		"start_time": Time.get_ticks_msec(),
+		"duration": duration,
+		"tool_id": tool_id,
+		"cell": cell,
+	}
+
+## Completa a mineração de uma célula (chamado por _process quando o tempo expira).
+func _complete_mining(cell_key: String) -> void:
+	var entry = mining_in_progress.get(cell_key, null)
+	if entry == null:
+		return
+	var cell = entry.cell
+	var current_type = get_block(cell)
+	if current_type == "":
+		mining_in_progress.erase(cell_key)
+		return
+
+	var block = block_data.get(current_type)
+	var drop_type = ""
+	if block != null:
+		drop_type = block.drop_type_id
+
+	# Remove o bloco do mundo.
 	set_block(cell, "")
+
+	# Solta o drop no inventário do jogador, se houver.
+	if drop_type != "" and drop_type != "air" and inventory != null:
+		inventory.add(drop_type, 1)
+
+	mining_in_progress.erase(cell_key)
 
 ## Coloca um bloco na face apontada pela normal do bloco atingido.
 func place_block(from, direction, exclude_rid, type_id := "grass") -> void:
@@ -255,12 +344,31 @@ func place_block(from, direction, exclude_rid, type_id := "grass") -> void:
 	var target = cell + Vector3i(roundi(hit_normal.x), roundi(hit_normal.y), roundi(hit_normal.z))
 	set_block(target, type_id)
 
-## Chame a cada frame (do nó principal) para atualizar carregamento de chunks.
+## Chame a cada frame (do nó principal) para atualizar carregamento de chunks e mineração.
 func _process(delta: float) -> void:
 	if player == null:
 		return
 	update_chunks(player.global_position)
+	_process_mining(delta)
+
+## Processa minerações em andamento e completa aquelas cujo tempo expirou.
+func _process_mining(delta: float) -> void:
+	var now = Time.get_ticks_msec()
+	var to_complete = []
+	for key in mining_in_progress.keys():
+		var entry = mining_in_progress.get(key, null)
+		if entry == null:
+			continue
+		var elapsed = now - entry.start_time
+		if elapsed >= entry.duration * 1000:
+			to_complete.append(key)
+	for key in to_complete:
+		_complete_mining(key)
 
 ## Define o nó player (chamado por main.gd após instanciar).
 func set_player(p_player) -> void:
 	player = p_player
+
+## Injeta o inventário do jogador (chamado por main.gd).
+func set_inventory(p_inventory) -> void:
+	inventory = p_inventory

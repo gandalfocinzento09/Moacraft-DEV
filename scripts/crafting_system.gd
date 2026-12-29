@@ -1,0 +1,114 @@
+extends Node
+class_name CraftingSystem
+
+## Sinal emitido quando uma receita é fabricada com sucesso.
+signal recipe_crafted(recipe_id, outputs)
+## Sinal emitido quando a fabricação falha.
+signal crafting_failed(recipe_id, reason)
+
+## Receitas registradas: id -> { name: String, inputs: Dictionary, outputs: Dictionary }.
+var recipes = {}
+
+## Registra uma receita a partir de um dicionário.
+func register_recipe_dict(id: String, name: String, inputs: Dictionary, outputs: Dictionary) -> void:
+	if id == "":
+		push_warning("receita invalida ou sem id, ignorada")
+		return
+	recipes[id] = { "name": name, "inputs": inputs, "outputs": outputs }
+
+## Registra uma receita a partir de um objeto CraftingRecipe (se disponível).
+func register_recipe(recipe) -> void:
+	if recipe == null:
+		return
+	var id = recipe.id if recipe.has("id") else ""
+	var name = recipe.name if recipe.has("name") else ""
+	var inputs = recipe.inputs if recipe.has("inputs") else {}
+	var outputs = recipe.outputs if recipe.has("outputs") else {}
+	register_recipe_dict(id, name, inputs, outputs)
+
+## Retorna a receita pelo id, ou null se não existir.
+func get_recipe(id: String):
+	return recipes.get(id, null)
+
+## Retorna todas as receitas registradas.
+func get_all_recipes() -> Array:
+	return recipes.values()
+
+## Verifica se a receita pode ser fabricada com o inventário informado.
+func can_craft(recipe_id: String, inventory) -> Dictionary:
+	var recipe = get_recipe(recipe_id)
+	if recipe == null:
+		return { "ok": false, "reason": "receita invalida" }
+	var inputs = recipe.inputs
+	for type_id in inputs.keys():
+		var need = inputs[type_id]
+		if not inventory.has(type_id, need):
+			var have = inventory.count(type_id)
+			return { "ok": false, "reason": "faltam " + str(type_id) + " (tem " + str(have) + ", precisa " + str(need) + ")" }
+	if not _outputs_fit(recipe, inventory):
+		return { "ok": false, "reason": "sem espaco no inventario para as saidas" }
+	return { "ok": true, "reason": "" }
+
+## Verifica se as saídas cabem no inventário (estimativa conservadora).
+func _outputs_fit(recipe, inventory) -> bool:
+	var free_slots = 0
+	var slots_freed = 0
+	for i in range(36):
+		var slot = inventory.get_slot(i)
+		if slot.type_id == "" or slot.amount == 0:
+			free_slots = free_slots + 1
+		else:
+			slots_freed = slots_freed + 1
+	var inputs = recipe.inputs
+	for type_id in inputs.keys():
+		var need = inputs[type_id]
+		var have = inventory.count(type_id)
+		if have >= need:
+			slots_freed = slots_freed + 1
+	var outputs = recipe.outputs
+	var slots_needed = 0
+	for type_id in outputs.keys():
+		slots_needed = slots_needed + 1
+	return slots_needed <= free_slots + slots_freed
+
+## Executa a fabricação de forma atômica.
+func craft(recipe_id: String, inventory) -> Dictionary:
+	var recipe = get_recipe(recipe_id)
+	if recipe == null:
+		return { "ok": false, "reason": "receita nao encontrada: " + recipe_id, "outputs": {} }
+	var check = can_craft(recipe_id, inventory)
+	if not check.ok:
+		crafting_failed.emit(recipe_id, check.reason)
+		return { "ok": false, "reason": check.reason, "outputs": {} }
+	var inputs = recipe.inputs
+	var snapshot = []
+	for i in range(36):
+		var slot = inventory.get_slot(i)
+		snapshot.append({ "type_id": slot.type_id, "amount": slot.amount })
+	for type_id in inputs.keys():
+		var need = inputs[type_id]
+		var removed = inventory.remove(type_id, need)
+		if removed < need:
+			_restore_snapshot(inventory, snapshot)
+			crafting_failed.emit(recipe_id, "falha ao consumir ingredientes")
+			return { "ok": false, "reason": "falha ao consumir ingredientes", "outputs": {} }
+	var outputs = {}
+	var recipe_outputs = recipe.outputs
+	for type_id in recipe_outputs.keys():
+		var amount = recipe_outputs[type_id]
+		# inventory.add retorna a quantidade efetivamente adicionada.
+		var added = inventory.add(type_id, amount)
+		if added < amount:
+			_restore_snapshot(inventory, snapshot)
+			crafting_failed.emit(recipe_id, "sem espaco para saidas")
+			return { "ok": false, "reason": "sem espaco para saidas", "outputs": {} }
+		outputs[type_id] = amount
+	recipe_crafted.emit(recipe_id, outputs)
+	return { "ok": true, "reason": "", "outputs": outputs }
+
+## Restaura um snapshot de slots no inventário (rollback).
+func _restore_snapshot(inventory, snapshot) -> void:
+	inventory.clear()
+	for slot in snapshot:
+		if slot.type_id != "" and slot.amount > 0:
+			inventory.add(slot.type_id, slot.amount)

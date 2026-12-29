@@ -1,0 +1,10 @@
+[gd_resource resource_loader="GDFormat" resource_type="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/item_data.gd" id="1"]
+
+[resource]
+type_id = "wood"
+name = "Madeira"
+max_stack = 64
+albedo_color = Color(0.55, 0.35, 0.20)
+script = ExtResource("1")

@@ -1,0 +1,10 @@
+[gd_resource resource_loader="GDFormat" resource_type="CraftingRecipe" format=3]
+
+[ext_resource type="Script" path="res://scripts/crafting_recipe.gd" id="1"]
+
+[resource]
+id = "stone_paver"
+name = "Pavimento de Pedra"
+inputs = { "stone": 1, "wood": 1 }
+outputs = { "stone_paver": 1 }
+script = ExtResource("1")

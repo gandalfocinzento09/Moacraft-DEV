@@ -11,6 +11,7 @@ var world = null
 var camera = null
 var pitch := 0.0
 var selected_block_type := "grass"
+var selected_tool := "none"
 
 func _ready() -> void:
 	_build_player()
@@ -19,6 +20,9 @@ func _ready() -> void:
 
 func set_selected_block_type(type_id) -> void:
 	selected_block_type = type_id
+
+func set_selected_tool(tool_id) -> void:
+	selected_tool = tool_id
 
 func _build_player() -> void:
 	var shape_node = CollisionShape3D.new()
@@ -60,7 +64,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif world != null:
 			if event.button_index == MOUSE_BUTTON_LEFT:
-				world.break_block(camera.global_position, -camera.global_transform.basis.z, get_rid())
+				world.break_block(camera.global_position, -camera.global_transform.basis.z, get_rid(), selected_tool)
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				world.place_block(camera.global_position, -camera.global_transform.basis.z, get_rid(), selected_block_type)
 

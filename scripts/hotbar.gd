@@ -47,7 +47,6 @@ func _setup_ui() -> void:
 			btn.name = "slot_" + str(i)
 			btn.button_group = button_group
 			btn.toggle_mode = true
-			btn.pressed = (i == selected_index)
 			btn.pressed.connect(_on_slot_pressed.bind(i))
 			container.add_child(btn)
 			slot_buttons.append(btn)

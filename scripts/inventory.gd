@@ -50,7 +50,10 @@ func add(type_id, amount: int) -> int:
 			slots[i].type_id = type_id
 			slots[i].amount = add_here
 			remaining = remaining - add_here
-	return amount - remaining
+	var added := amount - remaining
+	if added > 0:
+		emit_changed()
+	return added
 
 ## Remove `amount` unidades de `type_id`. Retorna a quantidade efetivamente removida.
 func remove(type_id, amount: int) -> int:
@@ -66,7 +69,53 @@ func remove(type_id, amount: int) -> int:
 			remaining = remaining - remove_here
 			if slots[i].amount == 0:
 				slots[i].type_id = ""
-	return amount - remaining
+	var removed := amount - remaining
+	if removed > 0:
+		emit_changed()
+	return removed
+
+## Define o conteúdo de um slot específico.
+func set_slot(index: int, type_id: String, amount: int) -> bool:
+	if index < 0 or index >= SLOT_COUNT or amount < 0 or amount > 64:
+		return false
+	if type_id == "" and amount > 0:
+		return false
+	if amount == 0:
+		type_id = ""
+	slots[index] = { "type_id": type_id, "amount": amount }
+	emit_changed()
+	return true
+
+## Adiciona itens diretamente a um slot, sem distribuir o excedente.
+func add_to_slot(index: int, type_id: String, amount: int) -> int:
+	if index < 0 or index >= SLOT_COUNT or type_id == "" or amount <= 0:
+		return 0
+	var slot = slots[index]
+	if slot.type_id != "" and slot.type_id != type_id:
+		return 0
+	var added: int = mini(amount, 64 - slot.amount)
+	if added <= 0:
+		return 0
+	slot.type_id = type_id
+	slot.amount += added
+	slots[index] = slot
+	emit_changed()
+	return added
+
+## Remove itens diretamente de um slot.
+func remove_from_slot(index: int, amount: int) -> int:
+	if index < 0 or index >= SLOT_COUNT or amount <= 0:
+		return 0
+	var slot = slots[index]
+	if slot.type_id == "" or slot.amount <= 0:
+		return 0
+	var removed: int = mini(amount, slot.amount)
+	slot.amount -= removed
+	if slot.amount == 0:
+		slot.type_id = ""
+	slots[index] = slot
+	emit_changed()
+	return removed
 
 ## Retorna true se há pelo menos `amount` de `type_id`.
 func has(type_id, amount: int) -> bool:
@@ -76,3 +125,4 @@ func has(type_id, amount: int) -> bool:
 func clear() -> void:
 	for i in range(SLOT_COUNT):
 		slots[i] = { "type_id": "", "amount": 0 }
+	emit_changed()

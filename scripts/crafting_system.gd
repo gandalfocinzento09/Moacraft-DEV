@@ -49,27 +49,55 @@ func can_craft(recipe_id: String, inventory) -> Dictionary:
 		return { "ok": false, "reason": "sem espaco no inventario para as saidas" }
 	return { "ok": true, "reason": "" }
 
-## Verifica se as saídas cabem no inventário (estimativa conservadora).
+## Simula consumo e saídas para validar a capacidade real do inventário.
 func _outputs_fit(recipe, inventory) -> bool:
-	var free_slots = 0
-	var slots_freed = 0
+	var simulated_slots = []
 	for i in range(36):
-		var slot = inventory.get_slot(i)
-		if slot.type_id == "" or slot.amount == 0:
-			free_slots = free_slots + 1
-		else:
-			slots_freed = slots_freed + 1
+		simulated_slots.append(inventory.get_slot(i))
+
 	var inputs = recipe.inputs
 	for type_id in inputs.keys():
-		var need = inputs[type_id]
-		var have = inventory.count(type_id)
-		if have >= need:
-			slots_freed = slots_freed + 1
+		var remaining = inputs[type_id]
+		for i in range(simulated_slots.size()):
+			var slot = simulated_slots[i]
+			if slot.type_id != type_id:
+				continue
+			var removed = min(remaining, slot.amount)
+			slot.amount -= removed
+			remaining -= removed
+			if slot.amount == 0:
+				slot.type_id = ""
+			simulated_slots[i] = slot
+			if remaining == 0:
+				break
+		if remaining > 0:
+			return false
+
 	var outputs = recipe.outputs
-	var slots_needed = 0
 	for type_id in outputs.keys():
-		slots_needed = slots_needed + 1
-	return slots_needed <= free_slots + slots_freed
+		var remaining = outputs[type_id]
+		for i in range(simulated_slots.size()):
+			var slot = simulated_slots[i]
+			if slot.type_id != type_id:
+				continue
+			var added = min(remaining, 64 - slot.amount)
+			slot.amount += added
+			remaining -= added
+			simulated_slots[i] = slot
+			if remaining == 0:
+				break
+		for i in range(simulated_slots.size()):
+			if remaining == 0:
+				break
+			var slot = simulated_slots[i]
+			if slot.type_id != "":
+				continue
+			var added = min(remaining, 64)
+			simulated_slots[i] = { "type_id": type_id, "amount": added }
+			remaining -= added
+		if remaining > 0:
+			return false
+	return true
 
 ## Executa a fabricação de forma atômica.
 func craft(recipe_id: String, inventory) -> Dictionary:

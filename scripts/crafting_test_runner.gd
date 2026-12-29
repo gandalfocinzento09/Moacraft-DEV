@@ -1,10 +1,19 @@
+extends SceneTree
+
 const InventoryScript = preload("res://scripts/inventory.gd")
 const CraftingSystemScript = preload("res://scripts/crafting_system.gd")
 
 ## Runner de testes headless para o sistema de crafting (Godot 4.2).
 ## Roda com: godot --headless --path . -s res://scripts/crafting_test_runner.gd
 
-func _run_tests() -> void:
+func _initialize() -> void:
+	call_deferred("_run_suite")
+
+func _run_suite() -> void:
+	var failed = _run_tests()
+	quit(0 if failed == 0 else 1)
+
+func _run_tests() -> int:
 	var passed := 0
 	var failed := 0
 	var inventory = InventoryScript.new()
@@ -39,10 +48,11 @@ func _run_tests() -> void:
 
 	# Teste 3: sem espaco de saida -> falha atomica com rollback (estoque preservado).
 	inventory.clear()
+	inventory.add("stone", 5)
 	for i in range(35):
-		inventory.add("stone", 1)
+		inventory.add("filler_" + str(i), 64)
 	r = system.craft("stone_brick", inventory)
-	if not r.ok and inventory.count("stone") == 35:
+	if not r.ok and inventory.count("stone") == 5:
 		passed = passed + 1
 		print("TESTE 3 PASS: sem espaco de saida falha com rollback (estoque preservado)")
 	else:
@@ -196,11 +206,11 @@ func _run_tests() -> void:
 
 	# Teste 17: saida cabe no slot liberado pelos ingredientes.
 	inventory.clear()
+	inventory.add("stone", 4)
 	for i in range(35):
-		inventory.add("stone", 1)
-	inventory.add("stone", 1)
+		inventory.add("filler_" + str(i), 64)
 	r = system.craft("stone_brick", inventory)
-	if r.ok and inventory.count("stone") == 32 and inventory.count("stone_brick") == 1:
+	if r.ok and inventory.count("stone") == 0 and inventory.count("stone_brick") == 1:
 		passed = passed + 1
 		print("TESTE 17 PASS: saida cabe no slot liberado pelos ingredientes")
 	else:
@@ -221,5 +231,5 @@ func _run_tests() -> void:
 		print("TODOS OS TESTES DE CRAFTING PASSARAM.")
 	else:
 		print("ALGUNS TESTES FALHARAM.")
-
-_run_tests()
+	system.free()
+	return failed

@@ -23,7 +23,6 @@ func _init(p_chunk_pos, p_world) -> void:
 	chunk_pos = p_chunk_pos
 	world = p_world
 	blocks = _create_empty_data()
-	_setup_visual()
 	_setup_physics()
 	_build_mesh()
 
@@ -40,18 +39,15 @@ func _create_empty_data():
 		data.append(layer_y)
 	return data
 
-## Converte coordenada de bloco dentro do chunk para posição mundial.
-func _world_position(x, y, z) -> Vector3:
-	return Vector3(
-		(chunk_pos.x * CHUNK_SIZE + x) * BLOCK_SIZE,
-		(chunk_pos.y * CHUNK_SIZE + y) * BLOCK_SIZE,
-		(chunk_pos.z * CHUNK_SIZE + z) * BLOCK_SIZE,
-	)
+## Converte coordenada local do bloco para posição dentro da malha do chunk.
+func _local_position(x, y, z) -> Vector3:
+	return Vector3(x, y, z) * BLOCK_SIZE
 
-## Configura o MeshInstance3D do chunk.
-func _setup_visual() -> void:
+## Cria o MeshInstance3D somente quando o chunk tem faces visíveis.
+func _setup_visual(mesh: ArrayMesh) -> void:
 	mesh_instance = MeshInstance3D.new()
 	mesh_instance.name = "chunk_mesh"
+	mesh_instance.mesh = mesh
 	add_child(mesh_instance)
 
 ## Configura o corpo físico do chunk (colisão por bloco sólido na superfície).
@@ -64,58 +60,54 @@ func _setup_physics() -> void:
 func build_mesh() -> void:
 	_build_mesh()
 
-## Gera a malha combinada (um MeshInstance3D por bloco visível na superfície).
+## Gera uma malha combinada para as faces visíveis do chunk.
 ## Também reconstrói a colisão para cada bloco sólido na superfície.
 func _build_mesh() -> void:
-	# Remove malha anterior do chunk.
-	if mesh_instance != null:
-		mesh_instance.queue_free()
-	mesh_instance = MeshInstance3D.new()
-	mesh_instance.name = "chunk_mesh"
-	add_child(mesh_instance)
+	var surface_tool = SurfaceTool.new()
+	surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces = _faces()
+	var has_geometry := false
+	_body_clear_shapes()
 
-	# Para cada bloco sólido na superfície, cria um BoxMesh individual.
 	for x in range(CHUNK_SIZE):
 		for y in range(CHUNK_SIZE):
 			for z in range(CHUNK_SIZE):
 				var type_id = blocks[x][y][z]
 				if type_id == "" or not _is_solid(type_id):
 					continue
-				if not _is_surface(x, y, z):
-					continue
-				var world_pos = _world_position(x, y, z)
-
-				var mi = MeshInstance3D.new()
-				var box = BoxMesh.new()
-				box.size = Vector3.ONE * BLOCK_SIZE
-				mi.mesh = box
-				mi.position = world_pos
-
-				# Cor do bloco.
 				var data = block_data.get(type_id)
 				var color = data.albedo_color if data != null else Color(0.5, 0.5, 0.5)
-				var sm = StandardMaterial3D.new()
-				sm.albedo_color = color
-				mi.material_override = sm
+				var block_origin = _local_position(x, y, z)
+				var has_exposed_face := false
+				for face in faces:
+					var neighbor = _neighbor_type(x + face.dx, y + face.dy, z + face.dz)
+					if neighbor != "" and _is_opaque(neighbor):
+						continue
+					_add_face_to_surface(surface_tool, block_origin, face, color)
+					has_exposed_face = true
+					has_geometry = true
 
-				mesh_instance.add_child(mi)
+				if has_exposed_face:
+					var shape = BoxShape3D.new()
+					shape.size = Vector3.ONE * BLOCK_SIZE
+					var collision = CollisionShape3D.new()
+					collision.shape = shape
+					collision.position = block_origin
+					body.add_child(collision)
 
-	# Colisão: um CollisionShape3D por bloco sólido na superfície.
-	_body_clear_shapes()
-	for x in range(CHUNK_SIZE):
-		for y in range(CHUNK_SIZE):
-			for z in range(CHUNK_SIZE):
-				var type_id = blocks[x][y][z]
-				if type_id == "" or not _is_solid(type_id):
-					continue
-				if not _is_surface(x, y, z):
-					continue
-				var shape = BoxShape3D.new()
-				shape.size = Vector3.ONE * BLOCK_SIZE
-				var collision = CollisionShape3D.new()
-				collision.shape = shape
-				collision.position = Vector3(x * BLOCK_SIZE, y * BLOCK_SIZE, z * BLOCK_SIZE)
-				body.add_child(collision)
+	if has_geometry:
+		var mesh: ArrayMesh = surface_tool.commit()
+		if mesh_instance == null:
+			_setup_visual(mesh)
+		else:
+			mesh_instance.mesh = mesh
+		var material = StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		mesh_instance.material_override = material
+	elif mesh_instance != null:
+		remove_child(mesh_instance)
+		mesh_instance.queue_free()
+		mesh_instance = null
 
 func _faces():
 	return [
@@ -127,17 +119,12 @@ func _faces():
 		{ "dx": 0, "dy": 0, "dz": -1, "normal": Vector3(0, 0, -1), "verts": [Vector3(1, 0, 0), Vector3(0, 0, 0), Vector3(0, 1, 0), Vector3(1, 1, 0)] },
 	]
 
-## Adiciona um quad (2 triângulos) aos vértices de malha (6 vértices com duplicação).
-func _add_quad_to_vertices(vertices, world_pos, face) -> void:
-	var verts = face.verts
-	# Triângulo 1: vértices 0, 1, 2
-	for i in [0, 1, 2]:
-		var v = verts[i] * BLOCK_SIZE
-		vertices.append(world_pos + v)
-	# Triângulo 2: vértices 0, 2, 3
-	for i in [0, 2, 3]:
-		var v = verts[i] * BLOCK_SIZE
-		vertices.append(world_pos + v)
+## Adiciona os dois triângulos de uma face à malha combinada do chunk.
+func _add_face_to_surface(surface_tool: SurfaceTool, block_origin: Vector3, face: Dictionary, color: Color) -> void:
+	for index in [0, 1, 2, 0, 2, 3]:
+		surface_tool.set_normal(face.normal)
+		surface_tool.set_color(color)
+		surface_tool.add_vertex(block_origin + face.verts[index] * BLOCK_SIZE)
 
 ## Remove todas as CollisionShape3D do corpo físico.
 func _body_clear_shapes() -> void:
@@ -145,41 +132,18 @@ func _body_clear_shapes() -> void:
 		if child is CollisionShape3D:
 			child.queue_free()
 
-## Retorna true se o bloco em (x,y,z) está na superfície (pelo menos um vizinho é ar).
-func _is_surface(x, y, z) -> bool:
-	for face in _faces():
-		var nx = x + face.dx
-		var ny = y + face.dy
-		var nz = z + face.dz
-		var neighbor_type = ""
-		if nx >= 0 and nx < CHUNK_SIZE and ny >= 0 and ny < CHUNK_SIZE and nz >= 0 and nz < CHUNK_SIZE:
-			neighbor_type = blocks[nx][ny][nz]
-		elif world != null:
-			var wc = _cell_to_world_chunk(x + face.dx, y + face.dy, z + face.dz)
-			neighbor_type = world.get_block(wc)
-		if neighbor_type == "":
-			return true
-	return false
-
-## Converte deslocamento de célula (em relação a uma célula do chunk) para coordenada de chunk do mundo.
-func _cell_to_world_chunk(dx, dy, dz) -> Vector3i:
-	# A célula está fora dos bounds deste chunk; calcula o chunk do mundo que a contém.
-	var cx = chunk_pos.x
-	var cy = chunk_pos.y
-	var cz = chunk_pos.z
-	if dx < 0:
-		cx = cx - 1
-	elif dx >= CHUNK_SIZE:
-		cx = cx + 1
-	if dy < 0:
-		cy = cy - 1
-	elif dy >= CHUNK_SIZE:
-		cy = cy + 1
-	if dz < 0:
-		cz = cz - 1
-	elif dz >= CHUNK_SIZE:
-		cz = cz + 1
-	return Vector3i(cx, cy, cz)
+## Retorna o tipo do vizinho usando coordenadas mundiais se ele estiver fora do chunk.
+func _neighbor_type(x: int, y: int, z: int) -> String:
+	if x >= 0 and x < CHUNK_SIZE and y >= 0 and y < CHUNK_SIZE and z >= 0 and z < CHUNK_SIZE:
+		return blocks[x][y][z]
+	if world == null:
+		return ""
+	var world_cell = Vector3i(
+		chunk_pos.x * CHUNK_SIZE + x,
+		chunk_pos.y * CHUNK_SIZE + y,
+		chunk_pos.z * CHUNK_SIZE + z,
+	)
+	return world.get_block(world_cell)
 
 func _is_solid(type_id) -> bool:
 	var data = block_data.get(type_id)

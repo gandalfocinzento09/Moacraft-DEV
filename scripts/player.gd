@@ -17,6 +17,7 @@ var selected_tool := "none"
 var life_system = null
 ## Posição Y da última vez que o player estava no chão (para calcular dano por queda).
 var last_floor_y: float = 0.0
+var has_floor_checkpoint := false
 
 func _ready() -> void:
 	_build_player()
@@ -24,7 +25,6 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	life_system = LifeSystemScript.new(100.0, 5.0, 5.0)
 	add_child(life_system)
-	last_floor_y = global_position.y
 	print("MOACRAFT: vida do player inicializada (100 HP).")
 
 func set_selected_block_type(type_id) -> void:
@@ -84,17 +84,6 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
 
-	# Detecta pouso após queda para aplicar dano de queda.
-	var is_on_floor_now := is_on_floor()
-	if is_on_floor_now and not was_on_floor and last_floor_y != 0.0:
-		var fall_distance = last_floor_y - global_position.y
-		if fall_distance > 0:
-			var dmg = life_system.fall_damage(fall_distance)
-			if dmg > 0:
-				print("MOACRAFT: dano de queda de " + str(round(dmg * 100) / 100) + " HP (caiu " + str(round(fall_distance * 100) / 100) + " m).")
-	if is_on_floor_now:
-		last_floor_y = global_position.y
-
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
 	if direction:
@@ -104,5 +93,14 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED)
 		velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED)
 	move_and_slide()
-	# Regeneração de vida.
-	life_system._process(delta)
+
+	var is_on_floor_after_move := is_on_floor()
+	if is_on_floor_after_move and not was_on_floor and has_floor_checkpoint:
+		var fall_distance = last_floor_y - global_position.y
+		if fall_distance > 0.0:
+			var damage = life_system.fall_damage(fall_distance)
+			if damage > 0.0:
+				print("MOACRAFT: dano de queda de " + str(round(damage * 100) / 100) + " HP (caiu " + str(round(fall_distance * 100) / 100) + " m).")
+	if is_on_floor_after_move:
+		last_floor_y = global_position.y
+		has_floor_checkpoint = true

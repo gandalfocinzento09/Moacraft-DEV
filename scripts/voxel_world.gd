@@ -330,19 +330,29 @@ func _complete_mining(cell_key: String) -> void:
 	mining_in_progress.erase(cell_key)
 
 ## Coloca um bloco na face apontada pela normal do bloco atingido.
-func place_block(from, direction, exclude_rid, type_id := "grass") -> void:
+func place_block(from, direction, exclude_rid, type_id := "grass") -> bool:
 	var hit = _raycast(from, direction, exclude_rid)
 	if hit.is_empty():
-		return
+		return false
 	var collider = hit.get("collider")
 	if not (collider is CollisionShape3D or collider is StaticBody3D):
-		return
+		return false
 	var hit_pos = hit.get("position")
 	var hit_normal = hit.get("normal")
 	var inside = hit_pos - hit_normal * 0.001
 	var cell = Vector3i(int(floor(inside.x / BLOCK_SIZE)), int(floor(inside.y / BLOCK_SIZE)), int(floor(inside.z / BLOCK_SIZE)))
 	var target = cell + Vector3i(roundi(hit_normal.x), roundi(hit_normal.y), roundi(hit_normal.z))
-	set_block(target, type_id)
+	return _place_block_at_world_cell(target, type_id)
+
+## Coloca um bloco em uma célula vazia somente se houver o item correspondente.
+func _place_block_at_world_cell(world_cell: Vector3i, type_id: String) -> bool:
+	var block = block_data.get(type_id)
+	if block == null or not block.solid or get_block(world_cell) != "":
+		return false
+	if inventory == null or inventory.remove(type_id, 1) != 1:
+		return false
+	set_block(world_cell, type_id)
+	return true
 
 ## Chame a cada frame (do nó principal) para atualizar carregamento de chunks e mineração.
 func _process(delta: float) -> void:

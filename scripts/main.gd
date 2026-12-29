@@ -20,19 +20,18 @@ func _ready() -> void:
 	# Conecta o player ao mundo para carregamento de chunks por proximidade.
 	world.set_player(player)
 
-	# Instancia a hotbar de 9 slots e a conecta ao player.
-	var hotbar = HotbarScene.instantiate()
-	hotbar.name = "Hotbar"
-	add_child(hotbar)
-	hotbar.selected_changed.connect(player.set_selected_block_type)
-
-	# Pré-preenche o slot 0 com grama (bloco inicial).
-	hotbar.set_slot(0, "grass", 64)
-	hotbar.select_slot(0)
-
 	# Cria o inventário do jogador e injeta no mundo (para receber drops de mineração).
 	var inventory = InventoryScript.new()
+	inventory.add("grass", 64)
 	world.set_inventory(inventory)
+
+	# A hotbar exibe diretamente os primeiros nove slots do inventário.
+	var hotbar = HotbarScene.instantiate()
+	hotbar.name = "Hotbar"
+	hotbar.inventory = inventory
+	add_child(hotbar)
+	hotbar.selected_changed.connect(player.set_selected_block_type)
+	hotbar.select_slot(0)
 
 	# Cria o sistema de crafting e registra as receitas (identidade própria do MOACRAFT).
 	var crafting = CraftingSystemScript.new()
@@ -77,14 +76,10 @@ func _ready() -> void:
 		print("SELF-TEST DE CRAFTING: ok")
 	else:
 		print("SELF-TEST DE CRAFTING: FALHOU")
+	_sys.free()
 
 func _on_recipe_crafted(rid, outputs):
 	print("Crafting: fabricado " + str(rid) + " -> " + str(outputs))
 
 func _on_crafting_failed(rid, reason):
 	print("Crafting falhou: " + str(rid) + " - " + str(reason))
-
-func _process(delta: float) -> void:
-	var world := get_node_or_null("VoxelWorld")
-	if world != null:
-		world._process(delta)

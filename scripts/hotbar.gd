@@ -8,8 +8,6 @@ const InventoryScript = preload("res://scripts/inventory.gd")
 
 ## Número de slots da hotbar.
 const SLOT_COUNT := 9
-## Tamanho máximo de empilhamento por slot da hotbar.
-const MAX_STACK := 64
 
 ## Referência ao inventário principal.
 var inventory = null
@@ -25,31 +23,35 @@ func _ready() -> void:
 	# Se não houver inventário, cria um vazio.
 	if inventory == null:
 		inventory = InventoryScript.new()
-	# Inicializa slots da hotbar (vazios).
-	hotbar_slots = []
-	for i in range(SLOT_COUNT):
-		hotbar_slots.append({ "type_id": "", "amount": 0 })
 	_setup_ui()
-	_update_visual()
-	_selected_changed(selected_index)
+	inventory.changed.connect(_on_inventory_changed)
+	_refresh_slots()
+	select_slot(selected_index)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			select_slot(event.keycode - KEY_1)
 
 ## Cria os botões de slot da hotbar via código (fallback se não houver cena).
 func _setup_ui() -> void:
-	# Este método espera que slot_buttons esteja preenchido pelo editor/cena.
-	# Se não houver botões, cria um container simples com 9 slots.
-	if slot_buttons.size() == 0:
-		var container = HBoxContainer.new()
+	var container = get_node_or_null("HBoxContainer") as HBoxContainer
+	if container == null:
+		container = HBoxContainer.new()
 		container.name = "hotbar_container"
 		add_child(container)
-		var button_group = ButtonGroup.new()
-		for i in range(SLOT_COUNT):
-			var btn = Button.new()
+	var button_group = ButtonGroup.new()
+	slot_buttons.clear()
+	for i in range(SLOT_COUNT):
+		var btn = container.get_node_or_null("slot_" + str(i)) as Button
+		if btn == null:
+			btn = Button.new()
 			btn.name = "slot_" + str(i)
-			btn.button_group = button_group
 			btn.toggle_mode = true
-			btn.pressed.connect(_on_slot_pressed.bind(i))
 			container.add_child(btn)
-			slot_buttons.append(btn)
+		btn.button_group = button_group
+		btn.pressed.connect(_on_slot_pressed.bind(i))
+		slot_buttons.append(btn)
 
 ## Chama quando um slot é pressionado.
 func _on_slot_pressed(index) -> void:
@@ -60,13 +62,8 @@ func select_slot(index) -> void:
 	if index < 0 or index >= SLOT_COUNT:
 		return
 	selected_index = index
-	# Atualiza estado pressionado dos botões.
 	for i in range(slot_buttons.size()):
-		if i < slot_buttons.size():
-			var btn = slot_buttons[i]
-			if btn != null:
-				# O ButtonGroup controla o estado pressed; não define diretamente.
-				pass
+		slot_buttons[i].button_pressed = i == selected_index
 	_selected_changed(selected_index)
 
 ## Retorna o type_id do slot selecionado (ou "" se vazio).
@@ -85,42 +82,29 @@ func get_selected_amount() -> int:
 func set_slot(index, type_id, amount) -> void:
 	if index < 0 or index >= SLOT_COUNT:
 		return
-	hotbar_slots[index] = { "type_id": type_id, "amount": amount }
-	_update_visual()
+	inventory.set_slot(index, type_id, amount)
 
 ## Adiciona `amount` de `type_id` ao slot `index` da hotbar (se houver espaço).
 func add_to_slot(index, type_id, amount: int) -> int:
-	if index < 0 or index >= SLOT_COUNT or amount <= 0:
+	if index < 0 or index >= SLOT_COUNT:
 		return 0
-	var slot = hotbar_slots[index]
-	var remaining: int = amount
-	if slot.type_id == type_id and slot.type_id != "":
-		var space = MAX_STACK - slot.amount
-		var add_here = min(remaining, space)
-		slot.amount = slot.amount + add_here
-		remaining = remaining - add_here
-		hotbar_slots[index] = slot
-	elif slot.type_id == "":
-		var add_here = min(remaining, MAX_STACK)
-		hotbar_slots[index] = { "type_id": type_id, "amount": add_here }
-		remaining = remaining - add_here
-	_update_visual()
-	return amount - remaining
+	return inventory.add_to_slot(index, type_id, amount)
 
 ## Remove `amount` do slot `index` da hotbar.
 func remove_from_slot(index, amount) -> int:
-	if index < 0 or index >= SLOT_COUNT or amount <= 0:
+	if index < 0 or index >= SLOT_COUNT:
 		return 0
-	var slot = hotbar_slots[index]
-	if slot.type_id == "" or slot.amount == 0:
-		return 0
-	var remove_here = min(amount, slot.amount)
-	slot.amount = slot.amount - remove_here
-	if slot.amount == 0:
-		slot.type_id = ""
-	hotbar_slots[index] = slot
+	return inventory.remove_from_slot(index, amount)
+
+func _on_inventory_changed() -> void:
+	_refresh_slots()
+	_selected_changed(selected_index)
+
+func _refresh_slots() -> void:
+	hotbar_slots.clear()
+	for i in range(SLOT_COUNT):
+		hotbar_slots.append(inventory.get_slot(i))
 	_update_visual()
-	return remove_here
 
 ## Atualiza o visual dos botões (texto/ícone) com base nos slots.
 func _update_visual() -> void:

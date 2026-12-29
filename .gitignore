@@ -1,0 +1,22 @@
+# Godot 4
+.godot/
+.import/
+.export/
+
+# Exported builds
+/builds/
+/dist/
+*.apk
+*.aab
+*.exe
+*.x86_64
+*.pck
+*.zip
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.bak

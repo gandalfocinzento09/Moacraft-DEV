@@ -14,6 +14,14 @@ func _ready() -> void:
 	player.world = world
 	add_child(player)
 
-	print("MOACRAFT: protótipo voxel iniciado.")
+	# Conecta o player ao mundo para carregamento de chunks por proximidade.
+	world.set_player(player)
+
+	print("MOACRAFT: protótipo voxel por chunks iniciado.")
 	print("WASD: mover | Espaço: pular | Mouse: olhar")
 	print("Botão esquerdo: quebrar | Botão direito: colocar bloco | Esc: liberar mouse")
+
+func _process(delta: float) -> void:
+	var world := get_node_or_null("VoxelWorld")
+	if world != null:
+		world._process(delta)

@@ -18,6 +18,11 @@ func _init(p_type_id: String = "", p_name: String = "", p_color: Color = Color(0
 	solid = p_solid
 
 ## Retorna uma cópia dos dados para evitar mutação acidental do registro.
-func copy() -> BlockData:
-	var c := BlockData.new(type_id, name, albedo_color, opaque, solid)
+func copy():
+	var c = new()
+	c.type_id = type_id
+	c.name = name
+	c.albedo_color = albedo_color
+	c.opaque = opaque
+	c.solid = solid
 	return c

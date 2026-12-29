@@ -6,25 +6,23 @@ const JUMP_VELOCITY := 5.0
 const MOUSE_SENSITIVITY := 0.002
 const LOOK_LIMIT := deg_to_rad(85.0)
 
-var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-var world: VoxelWorld
-var camera: Camera3D
+var gravity = 9.8
+var world = null
+var camera = null
 var pitch := 0.0
-## Tipo de bloco atualmente selecionado na hotbar (o que será colocado ao clicar direito).
-var selected_block_type: String := "grass"
+var selected_block_type := "grass"
 
 func _ready() -> void:
 	_build_player()
 	_setup_input()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-## Define o tipo de bloco selecionado (chamado pela hotbar).
-func set_selected_block_type(type_id: String) -> void:
+func set_selected_block_type(type_id) -> void:
 	selected_block_type = type_id
 
 func _build_player() -> void:
-	var shape_node := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
+	var shape_node = CollisionShape3D.new()
+	var capsule = CapsuleShape3D.new()
 	capsule.radius = 0.35
 	capsule.height = 1.8
 	shape_node.shape = capsule
@@ -43,10 +41,10 @@ func _setup_input() -> void:
 	_add_key_action("move_right", KEY_D)
 	_add_key_action("jump", KEY_SPACE)
 
-func _add_key_action(action: String, key: Key) -> void:
+func _add_key_action(action, key) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action)
-	var event := InputEventKey.new()
+	var event = InputEventKey.new()
 	event.physical_keycode = key
 	InputMap.action_add_event(action, event)
 

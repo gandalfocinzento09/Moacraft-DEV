@@ -10,11 +10,17 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var world: VoxelWorld
 var camera: Camera3D
 var pitch := 0.0
+## Tipo de bloco atualmente selecionado na hotbar (o que será colocado ao clicar direito).
+var selected_block_type: String := "grass"
 
 func _ready() -> void:
 	_build_player()
 	_setup_input()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Define o tipo de bloco selecionado (chamado pela hotbar).
+func set_selected_block_type(type_id: String) -> void:
+	selected_block_type = type_id
 
 func _build_player() -> void:
 	var shape_node := CollisionShape3D.new()
@@ -58,7 +64,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				world.break_block(camera.global_position, -camera.global_transform.basis.z, get_rid())
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
-				world.place_block(camera.global_position, -camera.global_transform.basis.z, get_rid())
+				world.place_block(camera.global_position, -camera.global_transform.basis.z, get_rid(), selected_block_type)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():

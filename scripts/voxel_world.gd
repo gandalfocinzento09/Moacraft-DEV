@@ -238,7 +238,7 @@ func break_block(from: Vector3, direction: Vector3, exclude_rid: RID) -> void:
 	set_block(cell, "")
 
 ## Coloca um bloco na face apontada pela normal do bloco atingido.
-func place_block(from: Vector3, direction: Vector3, exclude_rid: RID) -> void:
+func place_block(from: Vector3, direction: Vector3, exclude_rid: RID, type_id: String = "grass") -> void:
 	var hit := _raycast(from, direction, exclude_rid)
 	if hit.is_empty():
 		return
@@ -250,7 +250,7 @@ func place_block(from: Vector3, direction: Vector3, exclude_rid: RID) -> void:
 	var inside := hit_pos - hit_normal * 0.001
 	var cell := Vector3i(int(floor(inside.x / BLOCK_SIZE)), int(floor(inside.y / BLOCK_SIZE)), int(floor(inside.z / BLOCK_SIZE)))
 	var target := cell + Vector3i(roundi(hit_normal.x), roundi(hit_normal.y), roundi(hit_normal.z))
-	set_block(target, "grass")
+	set_block(target, type_id)
 
 ## Chame a cada frame (do nó principal) para atualizar carregamento de chunks.
 func _process(delta: float) -> void:

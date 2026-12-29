@@ -6,17 +6,26 @@ const JUMP_VELOCITY := 5.0
 const MOUSE_SENSITIVITY := 0.002
 const LOOK_LIMIT := deg_to_rad(85.0)
 
+const LifeSystemScript = preload("res://scripts/life_system.gd")
+
 var gravity = 9.8
 var world = null
 var camera = null
 var pitch := 0.0
 var selected_block_type := "grass"
 var selected_tool := "none"
+var life_system = null
+## Posição Y da última vez que o player estava no chão (para calcular dano por queda).
+var last_floor_y: float = 0.0
 
 func _ready() -> void:
 	_build_player()
 	_setup_input()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	life_system = LifeSystemScript.new(100.0, 5.0, 5.0)
+	add_child(life_system)
+	last_floor_y = global_position.y
+	print("MOACRAFT: vida do player inicializada (100 HP).")
 
 func set_selected_block_type(type_id) -> void:
 	selected_block_type = type_id
@@ -69,10 +78,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				world.place_block(camera.global_position, -camera.global_transform.basis.z, get_rid(), selected_block_type)
 
 func _physics_process(delta: float) -> void:
+	var was_on_floor := is_on_floor()
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
+
+	# Detecta pouso após queda para aplicar dano de queda.
+	var is_on_floor_now := is_on_floor()
+	if is_on_floor_now and not was_on_floor and last_floor_y != 0.0:
+		var fall_distance = last_floor_y - global_position.y
+		if fall_distance > 0:
+			var dmg = life_system.fall_damage(fall_distance)
+			if dmg > 0:
+				print("MOACRAFT: dano de queda de " + str(round(dmg * 100) / 100) + " HP (caiu " + str(round(fall_distance * 100) / 100) + " m).")
+	if is_on_floor_now:
+		last_floor_y = global_position.y
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
@@ -83,3 +104,5 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED)
 		velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED)
 	move_and_slide()
+	# Regeneração de vida.
+	life_system._process(delta)

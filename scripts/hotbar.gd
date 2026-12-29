@@ -65,7 +65,8 @@ func select_slot(index) -> void:
 		if i < slot_buttons.size():
 			var btn = slot_buttons[i]
 			if btn != null:
-				btn.pressed = (i == selected_index)
+				# O ButtonGroup controla o estado pressed; não define diretamente.
+				pass
 	_selected_changed(selected_index)
 
 ## Retorna o type_id do slot selecionado (ou "" se vazio).

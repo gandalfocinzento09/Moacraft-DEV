@@ -1,10 +1,10 @@
-[gd_resource resource_loader="GDFormat" resource_type="ItemData" format=3]
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/item_data.gd" id="1"]
 
 [resource]
+script = ExtResource("1")
 type_id = "wood_block"
 name = "Bloco de Madeira"
 max_stack = 64
-albedo_color = Color(0.65, 0.45, 0.25)
-script = ExtResource("1")
+albedo_color = Color(0.65, 0.45, 0.25, 1)

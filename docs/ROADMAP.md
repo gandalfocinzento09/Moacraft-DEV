@@ -5,24 +5,24 @@ Este roteiro é incremental. Cada etapa deverá terminar com uma versão execut�
 ## Etapa 1 — Fundação
 - [x] Criar projeto Godot 4 e cena principal.
 - [x] Definir estrutura inicial de pastas.
-- [ ] Validar abertura e execução no Godot 4.
-- [ ] Definir convenções de código, assets e versionamento.
+- [x] Validar abertura e execução no Godot 4.2 (headless e smoke Xvfb; interação visual humana pendente).
+- [x] Definir convenções de código, assets e versionamento (`AGENTS.md` e `CONTRIBUTING.md`).
 
 ## Etapa 2 — Mundo voxel
-- [ ] Definir representação de blocos e coordenadas.
-- [ ] Criar geração procedural de terreno.
-- [ ] Implementar chunks e atualização de malhas.
-- [ ] Testar carregamento e descarregamento de chunks.
+- [x] Definir representação de blocos e coordenadas (chunks de 16³ blocos).
+- [x] Criar geração procedural de terreno (cinco biomas; mudanças de geração ainda sem versão de save).
+- [x] Implementar chunks e atualização de malhas combinadas.
+- [x] Testar carregamento e descarregamento de chunks com regressão estacionária (edições ainda não persistem após descarga).
 
 ## Etapa 3 — Interação com blocos
-- [ ] Seleção de bloco por raycast.
-- [ ] Quebrar e colocar blocos.
-- [ ] Definir ferramentas e tempos de mineração.
+- [ ] Validar seleção de bloco por raycast no fluxo real do jogador (implementação existente).
+- [ ] Validar quebra e colocação no fluxo real do jogador (implementação existente).
+- [ ] Disponibilizar ferramentas e tempos de mineração ao jogador (núcleo implementado; seleção de ferramentas pendente).
 
 ## Etapa 4 — Interface e inventário
-- [ ] Hotbar de 9 espaços.
-- [ ] Inventário.
-- [ ] Sistema inicial de crafting.
+- [x] Hotbar de 9 espaços sincronizada com inventário (teste headless).
+- [x] Inventário de 36 slots (teste headless).
+- [ ] Tornar o crafting acessível pela interface (regras e três receitas testadas; interface ausente).
 
 ## Etapa 5 — Vida no mundo
 - [ ] Criaturas passivas.
@@ -30,12 +30,12 @@ Este roteiro é incremental. Cada etapa deverá terminar com uma versão execut�
 - [ ] NPCs e interações.
 
 ## Etapa 6 — Sobrevivência e combate
-- [ ] Vida, dano e regeneração.
+- [x] Vida, dano por queda e regeneração (testes headless e pouso integrado).
 - [ ] Fome e recursos de sobrevivência.
 - [ ] Combate e equipamentos.
 
 ## Etapa 7 — Exploração
-- [ ] Biomas com identidade própria.
+- [x] Cinco biomas com cores e alturas próprias (testes headless).
 - [ ] Estruturas e pontos de interesse.
 - [ ] Dimensões e progressão.
 
@@ -47,7 +47,7 @@ Este roteiro é incremental. Cada etapa deverá terminar com uma versão execut�
 
 ## Prioridade imediata
 
-O primeiro marco jogável será um pequeno mundo de teste no qual seja possível caminhar, olhar ao redor, quebrar e colocar blocos. Depois disso, entram hotbar, inventário e expansão do sistema de chunks.
+O núcleo do mundo, da hotbar, do inventário, do crafting e da vida já existe. Antes de declarar o primeiro marco jogável, persistir as edições de blocos após descarga, tornar crafting/ferramentas acessíveis e validar o fluxo completo com controle e imagem. A otimização da colisão por chunk exige medição; exportações e criaturas continuam posteriores.
 
 ## Regras de qualidade
 

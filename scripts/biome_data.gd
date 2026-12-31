@@ -49,7 +49,7 @@ func _init(
 ## Calcula a altura do terreno (em blocos) para a coordenada (x, z).
 ## Usa senos/cossenos combinados para gerar ondulações sem biblioteca de ruído.
 func height_at(x: float, z: float) -> int:
-	var h := base_height
+	var h: float = base_height
 	h += sin(x * height_frequency) * height_amplitude * 0.5
 	h += cos(z * height_frequency) * height_amplitude * 0.5
 	h += sin((x + z) * height_frequency * 0.5) * height_amplitude * 0.3

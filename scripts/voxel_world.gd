@@ -191,7 +191,7 @@ func update_chunks(player_position) -> void:
 		var chunk = chunks.get(cc)
 		if chunk == null:
 			continue
-		var dist = abs(cc.x - player_chunk.x) + abs(cc.z - player_chunk.z)
+		var dist = max(abs(cc.x - player_chunk.x), abs(cc.z - player_chunk.z))
 		if dist > UNLOAD_RADIUS:
 			to_unload.append(cc)
 	for cc in to_unload:

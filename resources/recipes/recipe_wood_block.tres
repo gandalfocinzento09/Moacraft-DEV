@@ -1,10 +1,10 @@
-[gd_resource resource_loader="GDFormat" resource_type="CraftingRecipe" format=3]
+[gd_resource type="Resource" script_class="CraftingRecipe" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/crafting_recipe.gd" id="1"]
 
 [resource]
+script = ExtResource("1")
 id = "wood_block"
 name = "Bloco de Madeira"
 inputs = { "wood": 4 }
 outputs = { "wood_block": 1 }
-script = ExtResource("1")

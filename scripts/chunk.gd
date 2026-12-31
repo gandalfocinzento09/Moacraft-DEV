@@ -96,7 +96,7 @@ func _build_mesh() -> void:
 					shape.size = Vector3.ONE * BLOCK_SIZE
 					var collision = CollisionShape3D.new()
 					collision.shape = shape
-					collision.position = block_origin
+					collision.position = block_origin + Vector3.ONE * (BLOCK_SIZE * 0.5)
 					body.add_child(collision)
 
 	if has_geometry:

@@ -3,16 +3,19 @@ class_name BiomeTestRunner
 
 const BiomeDataScript = preload("res://scripts/biome_data.gd")
 const BiomeMapScript = preload("res://scripts/biome_map.gd")
+const VoxelWorldScript = preload("res://scripts/voxel_world.gd")
 
 ## Runner de testes headless para biomas (Godot 4.2).
 ## Roda com: godot --headless --path . -s res://scripts/biome_test_runner.gd
 
 func _initialize() -> void:
-	print("BIOME TEST RUNNER iniciando...")
-	_run_tests()
-	quit(0)
+	call_deferred("_run_suite")
 
-func _run_tests() -> void:
+func _run_suite() -> void:
+	print("BIOME TEST RUNNER iniciando...")
+	quit(_run_tests())
+
+func _run_tests() -> int:
 	var passed := 0
 	var failed := 0
 
@@ -70,30 +73,52 @@ func _run_tests() -> void:
 		failed = failed + 1
 		print("TESTE 5 FALHA: chunk (0,0) sem bioma: " + str(id))
 
-	# Teste 5b: chunks próximos na mesma região têm o mesmo bioma (região de 8 chunks).
-	var id2 = bmap.get_biome_for_chunk(7, 7)
-	var id3 = bmap.get_biome_for_chunk(8, 8)
-	if id2 == id3:
+	# Teste 6: a consulta repetida para o mesmo chunk é determinística.
+	var cached_id = bmap.get_biome_for_chunk(7, 7)
+	bmap.chunk_biomes.clear()
+	var repeated_id = bmap.get_biome_for_chunk(7, 7)
+	if cached_id == repeated_id:
 		passed = passed + 1
-		print("TESTE 5b PASS: chunks adjacentes na mesma região compartilham bioma: " + id2)
+		print("TESTE 6 PASS: consultas repetidas mantêm o mesmo bioma: " + cached_id)
 	else:
 		failed = failed + 1
-		print("TESTE 5b FALHA: chunks adjacentes com biomas diferentes (" + id2 + " vs " + id3 + ")")
+		print("TESTE 6 FALHA: bioma mudou entre consultas")
 
-	# Teste 6: bioma vazio (sem registros) retorna default.
+	# Teste 7: bioma vazio (sem registros) retorna default.
 	var bmap_vazio = BiomeMapScript.new()
 	bmap_vazio.default_biome_type_id = "vazio"
 	var id_vazio = bmap_vazio.get_biome_for_chunk(0, 0)
 	if id_vazio == "vazio":
 		passed = passed + 1
-		print("TESTE 6 PASS: mapa vazio retorna default_biome_type_id")
+		print("TESTE 7 PASS: mapa vazio retorna default_biome_type_id")
 	else:
 		failed = failed + 1
-		print("TESTE 6 FALHA: mapa vazio retornou: " + str(id_vazio))
+		print("TESTE 7 FALHA: mapa vazio retornou: " + str(id_vazio))
+
+	# Teste 8: os cinco biomas do mundo podem ser selecionados em coordenadas variadas.
+	var test_world = VoxelWorldScript.new()
+	test_world._create_biomes()
+	var selected_biomes := {}
+	for cx in range(-64, 65, 4):
+		for cz in range(-64, 65, 4):
+			var selected_id = test_world.biome_map.get_biome_for_chunk(cx, cz)
+			selected_biomes[selected_id] = true
+	var all_biomes_reachable := true
+	for biome_id in test_world.biome_map.get_all_biome_ids():
+		if not selected_biomes.has(biome_id):
+			all_biomes_reachable = false
+			print("TESTE 8 FALHA: bioma não selecionado no mapa: " + biome_id)
+	if all_biomes_reachable:
+		passed = passed + 1
+		print("TESTE 8 PASS: todos os biomas registrados são selecionáveis")
+	else:
+		failed = failed + 1
+	test_world.free()
 
 	print("")
-	print("RESULTADO: " + str(passed) + "/6 testes passaram, " + str(failed) + " falharam.")
+	print("RESULTADO: " + str(passed) + "/8 testes passaram, " + str(failed) + " falharam.")
 	if failed == 0:
 		print("TODOS OS TESTES DE BIOMA PASSARAM.")
 	else:
 		print("ALGUNS TESTES FALHARAM.")
+	return 0 if failed == 0 else 1

@@ -7,6 +7,7 @@ const ToolDataScript = preload("res://scripts/tool_data.gd")
 const InventoryScript = preload("res://scripts/inventory.gd")
 const BiomeDataScript = preload("res://scripts/biome_data.gd")
 const BiomeMapScript = preload("res://scripts/biome_map.gd")
+const ChunkSaveScript = preload("res://scripts/chunk_save.gd")
 
 const BLOCK_SIZE := 1.0
 const REACH := 6.0
@@ -22,6 +23,11 @@ var player = null
 var inventory = null
 var biome_map = null
 var mining_in_progress = {}
+@export var world_id := "default"
+var chunk_deltas := {}
+var chunk_baselines := {}
+var unsaved_chunks := {}
+var blocked_chunks := {}
 
 func _ready() -> void:
 	_create_block_data()
@@ -129,6 +135,20 @@ func _fill_chunk_procedural(chunk) -> void:
 					chunk.set_block_raw(x, y, z, "grass")
 				else:
 					chunk.set_block_raw(x, y, z, "")
+	var cc: Vector3i = chunk.chunk_pos
+	var result: Dictionary = ChunkSaveScript.load_deltas(world_id, cc, block_data, CHUNK_SIZE)
+	if not result.ok:
+		blocked_chunks[cc] = true
+		push_warning("MOACRAFT: save inválido; preservado sem escrita: " + str(cc))
+	else:
+		var edits: Dictionary = result.edits
+		chunk_deltas[cc] = edits
+		var baseline := {}
+		for index in edits:
+			var off: Vector3i = ChunkSaveScript.offset_from_index(index, CHUNK_SIZE)
+			baseline[index] = chunk.get_block(off.x, off.y, off.z)
+			chunk.set_block_raw(off.x, off.y, off.z, edits[index])
+		chunk_baselines[cc] = baseline
 	chunk.build_mesh()
 
 func _world_to_chunk_coord(world_pos) -> Vector3i:
@@ -166,8 +186,15 @@ func _unload_chunk(chunk_coord):
 	var chunk = chunks.get(chunk_coord, null)
 	if chunk == null:
 		return
+	if blocked_chunks.has(chunk_coord):
+		return
+	if unsaved_chunks.has(chunk_coord) and not _save_chunk(chunk_coord):
+		return
 	chunk.queue_free()
 	chunks.erase(chunk_coord)
+	chunk_deltas.erase(chunk_coord)
+	chunk_baselines.erase(chunk_coord)
+	unsaved_chunks.erase(chunk_coord)
 
 func update_chunks(player_position) -> void:
 	if player_position == null:
@@ -198,12 +225,55 @@ func update_chunks(player_position) -> void:
 		_unload_chunk(cc)
 
 func set_block(world_cell, type_id) -> void:
+	if not (world_cell is Vector3i) or not (type_id is String) or (type_id != "" and (type_id == "air" or not block_data.has(type_id))):
+		push_warning("MOACRAFT: edição de bloco inválida ignorada")
+		return
 	var cc = _world_to_chunk_coord(Vector3(world_cell.x, world_cell.y, world_cell.z))
-	var chunk = _get_or_create_chunk(cc)
+	var chunk = chunks.get(cc, null)
+	if chunk == null:
+		chunk = _get_or_create_chunk(cc)
+		# Instâncias desacopladas sem biomas (testes de inventário) seguem vazias.
+		if biome_map != null:
+			_fill_chunk_procedural(chunk)
 	var off = _world_to_chunk_offset(Vector3(world_cell.x, world_cell.y, world_cell.z))
+	var previous: String = chunk.get_block(off.x, off.y, off.z)
+	if previous == type_id:
+		return
+	var index: int = ChunkSaveScript.index_from_offset(off, CHUNK_SIZE)
+	if not chunk_baselines.has(cc):
+		chunk_baselines[cc] = {}
+	if not chunk_deltas.has(cc):
+		chunk_deltas[cc] = {}
+	var baseline: Dictionary = chunk_baselines[cc]
+	if not baseline.has(index):
+		baseline[index] = previous
+	var edits: Dictionary = chunk_deltas[cc]
+	if type_id == baseline[index]:
+		edits.erase(index)
+		baseline.erase(index)
+	else:
+		edits[index] = type_id
 	chunk.set_block_raw(off.x, off.y, off.z, type_id)
 	chunk.build_mesh()
 	_rebuild_neighbors(world_cell)
+	if biome_map != null:
+		unsaved_chunks[cc] = true
+		_save_chunk(cc)
+
+func _save_chunk(cc: Vector3i) -> bool:
+	if blocked_chunks.has(cc):
+		push_warning("MOACRAFT: save anterior inválido; chunk mantido na memória: " + str(cc))
+		return false
+	# Não substitui um arquivo danificado externamente desde a última leitura.
+	if not ChunkSaveScript.load_deltas(world_id, cc, block_data, CHUNK_SIZE).ok:
+		blocked_chunks[cc] = true
+		push_warning("MOACRAFT: save alterado/inválido; chunk mantido na memória: " + str(cc))
+		return false
+	if ChunkSaveScript.save_deltas(world_id, cc, chunk_deltas.get(cc, {}), CHUNK_SIZE):
+		unsaved_chunks.erase(cc)
+		return true
+	push_warning("MOACRAFT: falha ao salvar; chunk mantido na memória: " + str(cc))
+	return false
 
 func get_block(world_cell) -> String:
 	var cc = _world_to_chunk_coord(Vector3(world_cell.x, world_cell.y, world_cell.z))
